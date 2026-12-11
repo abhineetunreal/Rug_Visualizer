@@ -10,6 +10,7 @@
 // Response (JSON):       { images: [<base64>...], text: "<raw text>", scene?: {...} }
 
 const MODEL = "gemini-nano-banana-3";
+const STORE = "https://carpetsbazaar.com";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -75,16 +76,45 @@ Return the full relit image at the same resolution.`;
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
+    const { task, image, lighting, url } = await req.json().catch(() => ({}));
+
+    // ---------- WooCommerce catalogue (public Store API, no keys) ----------
+    if (task === "catalog") {
+      const r = await fetch(`${STORE}/wp-json/wc/store/v1/products?per_page=100&catalog_visibility=visible`,
+        { headers: { "User-Agent": "rug-visualizer/1.0", "Accept": "application/json" } });
+      if (!r.ok) return json({ error: "catalog fetch failed", status: r.status }, 502);
+      const items = await r.json();
+      const rugs = (Array.isArray(items) ? items : []).map((p: any) => ({
+        id: p.id, name: p.name, permalink: p.permalink,
+        price: p.prices?.price ?? null, currency: p.prices?.currency_code ?? "",
+        minor: p.prices?.currency_minor_unit ?? 2,
+        images: (p.images || []).map((im: any) => im.src),
+      }));
+      return json({ rugs });
+    }
+
+    // ---------- Image proxy: fetch a CB image CORS-clean for canvas ----------
+    if (task === "rugimg") {
+      if (!url || typeof url !== "string") return json({ error: "no url" }, 400);
+      if (!/^https:\/\/([a-z0-9-]+\.)*carpetsbazaar\.com\//i.test(url)) return json({ error: "url not allowed" }, 400);
+      const r = await fetch(url, { headers: { "User-Agent": "rug-visualizer/1.0" } });
+      if (!r.ok) return json({ error: "image fetch failed", status: r.status }, 502);
+      const ct = r.headers.get("content-type") || "image/jpeg";
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      let bin = ""; const CH = 0x8000;
+      for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH) as unknown as number[]);
+      return json({ image: btoa(bin), contentType: ct });
+    }
+
+    // ---------- AI tasks (need Gemini key + an image) ----------
     const key = Deno.env.get("GEMINI_API_KEY");
     if (!key) return json({ error: "GEMINI_API_KEY secret not set on this project" }, 500);
-
-    const { task, image, lighting } = await req.json();
     if (!image) return json({ error: "no image provided" }, 400);
 
     let prompt: string;
     if (task === "decompose") prompt = DECOMPOSE_PROMPT;
     else if (task === "relight") prompt = relightPrompt(lighting?.primary_direction || "top-left", lighting?.color_temperature_k || 3800);
-    else return json({ error: "unknown task (use decompose|relight)" }, 400);
+    else return json({ error: "unknown task (use catalog|rugimg|decompose|relight)" }, 400);
 
     const body = {
       contents: [{ parts: [
