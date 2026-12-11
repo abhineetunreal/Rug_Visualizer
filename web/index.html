@@ -100,7 +100,7 @@ button.toggle.on{background:#8b6f4e;border-color:#8b6f4e;color:#fff}
   </div>
   <div id="panel">
     <h1>Rug Placement — Floor Plane</h1>
-    <p class="hint">Drag the <b style="color:#ff8030">four corners</b> independently to place the rug. Use the <b>rotation</b> slider to spin it, and drag corners into the padding to reach the vanishing points.</p>
+    <p class="hint">Drag the <b style="color:#ff8030">four corners</b> to shape the rug in perspective, or drag the <b>rug itself</b> to slide the whole thing into place. Use the <b>rotation</b> slider to spin it; pull corners into the padding to reach the vanishing points.</p>
 
     <div class="group">
       <label>Rotate</label>
@@ -214,7 +214,7 @@ const DEFAULT_CORNERS = [{x:0.30,y:0.58},{x:0.72,y:0.58},{x:0.90,y:0.93},{x:0.10
 const S = {
   corners: DEFAULT_CORNERS.map(c=>({...c})),
   flip:false, rugOpacity:1, showFurniture:true, showShadow:true,
-  showHandles:true, showGuides:false, realism:true, dragIdx:-1, rotDeg:0,
+  showHandles:true, showGuides:false, realism:true, dragIdx:-1, rotDeg:0, moveRug:false,
   zoom:1, panX:0, panY:0,
 };
 let yHorizon = 0.3;
@@ -392,8 +392,9 @@ const COARSE=!!(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches
 function handleR(){return (COARSE?15:10)/dispScale();}
 function pickR(){return (COARSE?30:18)/dispScale();}
 function ptDist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function pointInQuad(p,q){let inside=false;for(let i=0,j=3;i<4;j=i++){const xi=q[i].x,yi=q[i].y,xj=q[j].x,yj=q[j].y;if(((yi>p.y)!=(yj>p.y))&&(p.x<(xj-xi)*(p.y-yi)/(yj-yi)+xi))inside=!inside;}return inside;}
 let panning=false,panStart=null;
-const pointers=new Map();let pinch=null;
+const pointers=new Map();let pinch=null;let moveStart=null;
 cv.addEventListener('pointerdown',e=>{
   cv.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -406,10 +407,12 @@ cv.addEventListener('pointerdown',e=>{
   const m=getMouse(e),c=rugCornersPx();let best=-1,bd=pickR();
   if(S.showHandles)c.forEach((p,i)=>{const d=Math.hypot(p.x-m.x,p.y-m.y);if(d<bd){bd=d;best=i;}});
   if(best>=0){S.dragIdx=best;render();}
+  else if(S.showHandles&&pointInQuad(m,c)){S.moveRug=true;const mN=pxToImgN(m);moveStart={corners:S.corners.map(p=>({...p})),mx:mN.x,my:mN.y};render();}
   else{panning=true;panStart={x:e.clientX,y:e.clientY,px:S.panX,py:S.panY};}
 });
 cv.addEventListener('pointermove',e=>{
   if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  else if(S.dragIdx<0&&!panning&&!S.moveRug&&!pinch){const m0=getMouse(e);cv.style.cursor=(S.showHandles&&pointInQuad(m0,rugCornersPx()))?'move':'grab';}
   if(pinch&&pointers.size>=2){
     const p=[...pointers.values()];
     const d=ptDist(p[0],p[1]),mx=(p[0].x+p[1].x)/2,my=(p[0].y+p[1].y)/2;
@@ -418,9 +421,10 @@ cv.addEventListener('pointermove',e=>{
     if(S.zoom<=1){S.zoom=1;}applyView();return;
   }
   if(S.dragIdx>=0){const m=getMouse(e);const n=pxToImgN(m);const lo=-PAD+0.02,hi=1+PAD-0.02;n.x=Math.max(lo,Math.min(hi,n.x));n.y=Math.max(lo,Math.min(hi,n.y));S.corners[S.dragIdx]=n;render();return;}
+  if(S.moveRug){const mN=pxToImgN(getMouse(e));const lo=-PAD+0.02,hi=1+PAD-0.02;const xs=moveStart.corners.map(p=>p.x),ys=moveStart.corners.map(p=>p.y);const minX=Math.min.apply(null,xs),maxX=Math.max.apply(null,xs),minY=Math.min.apply(null,ys),maxY=Math.max.apply(null,ys);const ndx=Math.max(lo-minX,Math.min(hi-maxX,mN.x-moveStart.mx)),ndy=Math.max(lo-minY,Math.min(hi-maxY,mN.y-moveStart.my));S.corners=moveStart.corners.map(p=>({x:p.x+ndx,y:p.y+ndy}));render();return;}
   if(panning){S.panX=panStart.px+(e.clientX-panStart.x);S.panY=panStart.py+(e.clientY-panStart.y);applyView();}
 });
-function endPtr(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if(pointers.size===0){S.dragIdx=-1;panning=false;}render();}
+function endPtr(e){pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;if(pointers.size===0){S.dragIdx=-1;panning=false;S.moveRug=false;}render();}
 cv.addEventListener('pointerup',endPtr);
 cv.addEventListener('pointercancel',endPtr);
 cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,e.deltaY<0?1.12:1/1.12);},{passive:false});
