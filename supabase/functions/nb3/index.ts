@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
       if (!r.ok) return json({ error: "catalog fetch failed", status: r.status }, 502);
       const items = await r.json();
       const rugs = (Array.isArray(items) ? items : []).map((p: any) => ({
-        id: p.id, name: p.name, permalink: p.permalink,
+        id: p.id, name: p.name, sku: p.sku ?? "", permalink: p.permalink,
         price: p.prices?.price ?? null, currency: p.prices?.currency_code ?? "",
         minor: p.prices?.currency_minor_unit ?? 2,
         images: (p.images || []).map((im: any) => im.src),

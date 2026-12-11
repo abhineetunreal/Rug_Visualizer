@@ -38,6 +38,8 @@ button.toggle.on{background:#8b6f4e;border-color:#8b6f4e;color:#fff}
 .rugpick .rp img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#1a1510}
 .rugpick .rp .nm{font-size:9px;color:#9a9088;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cat-status{font-size:11px;color:#9a9088}
+#cat-search{width:100%;padding:8px 10px;border:1px solid #3a332c;border-radius:7px;background:#15120f;color:#e8e0d8;font-size:12px;margin:2px 0 2px}
+#cat-search:focus{outline:none;border-color:#c4a67a}
 /* Entry screen */
 #entry{position:fixed;inset:0;background:#15120f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:32px;z-index:50;overflow-y:auto}
 #entry .logo{font-size:13px;letter-spacing:2.5px;text-transform:uppercase;color:#c4a67a;font-weight:600}
@@ -134,6 +136,7 @@ button.toggle.on{background:#8b6f4e;border-color:#8b6f4e;color:#fff}
     <div class="group">
       <label>Our rugs</label>
       <div class="cat-status" id="cat-status">Loading our catalogue…</div>
+      <input id="cat-search" placeholder="Search SKU or name…" autocomplete="off" style="display:none">
       <div class="rugpick" id="cat-grid"></div>
     </div>
 
@@ -451,24 +454,33 @@ document.getElementById('rug-file').onchange=e=>{if(e.target.files.length)swapRu
 
 // ========================= OUR RUGS (WooCommerce catalogue) =========================
 const TOPSHOT_INDEX=0; // which product image is the flat top-shot
-let catalogLoaded=false;
+let catalogLoaded=false, catalogRugs=[];
 async function loadCatalog(){
   if(catalogLoaded||!supa) return; catalogLoaded=true;
-  const st=document.getElementById('cat-status'), grid=document.getElementById('cat-grid');
+  const st=document.getElementById('cat-status');
   try{
     const {data,error}=await supa.functions.invoke('quick-endpoint',{body:{task:'catalog'}});
     if(error||!data||!data.rugs||!data.rugs.length){st.textContent='No rugs found in the catalogue.';catalogLoaded=false;return;}
-    grid.innerHTML=''; let n=0;
-    data.rugs.forEach(r=>{
-      const img=(r.images&&(r.images[TOPSHOT_INDEX]||r.images[0])); if(!img) return;
-      const el=document.createElement('div'); el.className='rp';
-      el.innerHTML='<img loading="lazy" referrerpolicy="no-referrer" src="'+img+'" alt=""><div class="nm">'+((r.name||'').replace(/</g,'&lt;'))+'</div>';
-      el.title=(r.name||'')+(r.price?(' · '+fmtPrice(r.price,r.minor,r.currency)):'');
-      el.onclick=()=>pickCatalogRug(img,r.name||'rug',el);
-      grid.appendChild(el); n++;
-    });
-    st.textContent=n+' rugs — tap one to try it';
+    catalogRugs=data.rugs.filter(r=>r.images&&(r.images[TOPSHOT_INDEX]||r.images[0]));
+    document.getElementById('cat-search').style.display='';
+    renderCatalog('');
   }catch(e){st.textContent='Catalogue failed to load.';catalogLoaded=false;}
+}
+function renderCatalog(q){
+  const grid=document.getElementById('cat-grid'), st=document.getElementById('cat-status');
+  q=(q||'').trim().toLowerCase();
+  const list=q? catalogRugs.filter(r=>((r.sku||'')+' '+(r.name||'')).toLowerCase().includes(q)) : catalogRugs;
+  grid.innerHTML='';
+  list.forEach(r=>{
+    const img=(r.images[TOPSHOT_INDEX]||r.images[0]);
+    const label=(r.sku||r.name||'');
+    const el=document.createElement('div'); el.className='rp';
+    el.innerHTML='<img loading="lazy" referrerpolicy="no-referrer" src="'+img+'" alt=""><div class="nm">'+label.replace(/</g,'&lt;')+'</div>';
+    el.title=(r.name||'')+(r.sku?(' · SKU '+r.sku):'')+(r.price?(' · '+fmtPrice(r.price,r.minor,r.currency)):'');
+    el.onclick=()=>pickCatalogRug(img,r.name||r.sku||'rug',el);
+    grid.appendChild(el);
+  });
+  st.textContent = q ? (list.length+' match'+(list.length===1?'':'es')+' for "'+q+'"') : (catalogRugs.length+' rugs — tap one to try it');
 }
 function fmtPrice(p,minor,cur){const v=Number(p)/Math.pow(10,minor||2);const sym=cur==='USD'?'$':cur==='INR'?'₹':(cur?cur+' ':'');return sym+v.toFixed(0);}
 async function pickCatalogRug(url,name,el){
@@ -482,6 +494,7 @@ async function pickCatalogRug(url,name,el){
     im.src='data:'+(data.contentType||'image/jpeg')+';base64,'+data.image;
   }catch(e){st.textContent='Could not load that rug.';}
 }
+document.getElementById('cat-search').addEventListener('input',e=>renderCatalog(e.target.value));
 
 // ========================= SAVE & GENERATE (edge function + shadow extract) =========================
 document.getElementById('save').onclick=async()=>{
