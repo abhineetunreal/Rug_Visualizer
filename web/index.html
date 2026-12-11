@@ -420,7 +420,7 @@ document.getElementById('save').onclick=async()=>{
   st.textContent='Generating natural shadows & lighting… (15–30s)';
   const t0=Date.now();const tick=setInterval(()=>{st.textContent=`Generating… ${((Date.now()-t0)/1000).toFixed(0)}s`;},1000);
   try{
-    const {data,error}=await supa.functions.invoke('nb3',{body:{task:'relight',image:flatData,lighting:scene.lighting||{}}});
+    const {data,error}=await supa.functions.invoke('quick-endpoint',{body:{task:'relight',image:flatData,lighting:scene.lighting||{}}});
     clearInterval(tick);
     if(error||!data||!data.images||!data.images.length){st.textContent='Error: '+((data&&data.error)||error?.message||'no image');return;}
     const relit=await loadImg('data:image/png;base64,'+data.images[0]);
@@ -464,7 +464,7 @@ async function decomposeAndCreate(file){
   entryStatus.innerHTML='<div class="spinner"></div><div style="margin-top:10px">Decomposing room with Nano Banana 3… (~30–60s)</div>';
   try{
     const roomDataUrl=await fileToDataUrl(file);
-    const {data,error}=await supa.functions.invoke('nb3',{body:{task:'decompose',image:roomDataUrl}});
+    const {data,error}=await supa.functions.invoke('quick-endpoint',{body:{task:'decompose',image:roomDataUrl}});
     if(error||!data||!data.images){throw new Error((data&&data.error)||error?.message||'decompose failed');}
     const imgs=data.images; scene=data.scene||{};
     const roomId=crypto.randomUUID(); roomPrefix=`rooms/${roomId}/`;
