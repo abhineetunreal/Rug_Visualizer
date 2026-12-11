@@ -31,11 +31,11 @@ button.toggle.on{background:#8b6f4e;border-color:#8b6f4e;color:#fff}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
 #status{font-size:11px;color:#6a8070;min-height:14px}
 
-.rugpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;max-height:360px;overflow-y:auto}
+.rugpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;max-height:400px;overflow-y:auto}
 .rugpick .rp{position:relative;aspect-ratio:3/4;cursor:pointer;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#252018}
 .rugpick .rp:hover{border-color:#c4a67a}
 .rugpick .rp.sel{border-color:#c4a67a;box-shadow:0 0 0 2px #c4a67a inset}
-.rugpick .rp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#1a1510}
+.rugpick .rp img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#1a1510}
 .rugpick .rp .nm{position:absolute;left:0;right:0;bottom:0;font-size:9px;color:#e8e0d8;padding:10px 5px 4px;background:linear-gradient(transparent,rgba(0,0,0,.8));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cat-status{font-size:11px;color:#9a9088}
 #cat-search{width:100%;padding:8px 10px;border:1px solid #3a332c;border-radius:7px;background:#15120f;color:#e8e0d8;font-size:12px;margin:2px 0 2px}
@@ -470,21 +470,25 @@ async function loadCatalog(){
     renderCatalog('');
   }catch(e){st.textContent='Catalogue failed to load.';catalogLoaded=false;}
 }
+const MAX_RENDER=60;
+function imgPair(r){const ro=(r.images[TOPSHOT_INDEX]||r.images[0]);const isS=(typeof ro==='string');return {thumb:isS?ro:(ro.thumb||ro.src),full:isS?ro:ro.src};}
 function renderCatalog(q){
   const grid=document.getElementById('cat-grid'), st=document.getElementById('cat-status');
   q=(q||'').trim().toLowerCase();
-  const list=q? catalogRugs.filter(r=>((r.sku||'')+' '+(r.name||'')).toLowerCase().includes(q)) : catalogRugs;
+  const all=q? catalogRugs.filter(r=>((r.sku||'')+' '+(r.name||'')).toLowerCase().includes(q)) : catalogRugs;
+  const list=all.slice(0,MAX_RENDER);
   grid.innerHTML='';
   list.forEach(r=>{
-    const img=(r.images[TOPSHOT_INDEX]||r.images[0]);
+    const ip=imgPair(r);
     const label=(r.sku||r.name||'');
     const el=document.createElement('div'); el.className='rp';
-    el.innerHTML='<img loading="lazy" referrerpolicy="no-referrer" src="'+img+'" alt=""><div class="nm">'+label.replace(/</g,'&lt;')+'</div>';
+    el.innerHTML='<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+ip.thumb+'" alt=""><div class="nm">'+label.replace(/</g,'&lt;')+'</div>';
     el.title=(r.name||'')+(r.sku?(' · SKU '+r.sku):'')+(r.price?(' · '+fmtPrice(r.price,r.minor,r.currency)):'');
-    el.onclick=()=>pickCatalogRug(img,r.name||r.sku||'rug',el);
+    el.onclick=()=>pickCatalogRug(ip.full,r.name||r.sku||'rug',el);
     grid.appendChild(el);
   });
-  st.textContent = q ? (list.length+' match'+(list.length===1?'':'es')+' for "'+q+'"') : (catalogRugs.length+' rugs — tap one to try it');
+  const more = all.length>list.length ? (' · showing '+list.length+' of '+all.length+', search to narrow') : '';
+  st.textContent = q ? (all.length+' match'+(all.length===1?'':'es')+' for "'+q+'"'+more) : (catalogRugs.length+' rugs'+more+' — tap one to try it');
 }
 function fmtPrice(p,minor,cur){const v=Number(p)/Math.pow(10,minor||2);const sym=cur==='USD'?'$':cur==='INR'?'₹':(cur?cur+' ':'');return sym+v.toFixed(0);}
 async function pickCatalogRug(url,name,el){

@@ -88,7 +88,7 @@ Deno.serve(async (req: Request) => {
         id: p.id, name: p.name, sku: p.sku ?? "", permalink: p.permalink,
         price: p.prices?.price ?? null, currency: p.prices?.currency_code ?? "",
         minor: p.prices?.currency_minor_unit ?? 2,
-        images: (p.images || []).map((im: any) => im.src),
+        images: (p.images || []).map((im: any) => ({ src: im.src, thumb: im.thumbnail || im.src })),
       }));
       return json({ rugs });
     }
