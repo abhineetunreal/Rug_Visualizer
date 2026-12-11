@@ -31,12 +31,12 @@ button.toggle.on{background:#8b6f4e;border-color:#8b6f4e;color:#fff}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
 #status{font-size:11px;color:#6a8070;min-height:14px}
 
-.rugpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:8px;max-height:230px;overflow-y:auto}
-.rugpick .rp{cursor:pointer;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#252018}
+.rugpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;max-height:360px;overflow-y:auto}
+.rugpick .rp{position:relative;aspect-ratio:3/4;cursor:pointer;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#252018}
 .rugpick .rp:hover{border-color:#c4a67a}
 .rugpick .rp.sel{border-color:#c4a67a;box-shadow:0 0 0 2px #c4a67a inset}
-.rugpick .rp img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#1a1510}
-.rugpick .rp .nm{font-size:9px;color:#9a9088;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rugpick .rp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#1a1510}
+.rugpick .rp .nm{position:absolute;left:0;right:0;bottom:0;font-size:9px;color:#e8e0d8;padding:10px 5px 4px;background:linear-gradient(transparent,rgba(0,0,0,.8));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cat-status{font-size:11px;color:#9a9088}
 #cat-search{width:100%;padding:8px 10px;border:1px solid #3a332c;border-radius:7px;background:#15120f;color:#e8e0d8;font-size:12px;margin:2px 0 2px}
 #cat-search:focus{outline:none;border-color:#c4a67a}
