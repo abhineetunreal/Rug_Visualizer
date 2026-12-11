@@ -371,7 +371,7 @@ cv.addEventListener('pointerdown',e=>{
   else{panning=true;panStart={x:e.clientX,y:e.clientY,px:S.panX,py:S.panY};cv.setPointerCapture(e.pointerId);}
 });
 cv.addEventListener('pointermove',e=>{
-  if(S.dragIdx>=0){const m=getMouse(e);S.corners[S.dragIdx]=pxToImgN(m);render();return;}
+  if(S.dragIdx>=0){const m=getMouse(e);const n=pxToImgN(m);const lo=-PAD+0.02,hi=1+PAD-0.02;n.x=Math.max(lo,Math.min(hi,n.x));n.y=Math.max(lo,Math.min(hi,n.y));S.corners[S.dragIdx]=n;render();return;}
   if(panning){S.panX=panStart.px+(e.clientX-panStart.x);S.panY=panStart.py+(e.clientY-panStart.y);applyView();}
 });
 cv.addEventListener('pointerup',()=>{S.dragIdx=-1;panning=false;render();});
