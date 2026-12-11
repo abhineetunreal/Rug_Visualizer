@@ -1,0 +1,6 @@
+# Supabase project config for the Rug Visualizer.
+# Link to the OPM project with:  supabase link --project-ref jdofcyavarwnqwmexlsj
+project_id = "jdofcyavarwnqwmexlsj"
+
+[functions.nb3]
+verify_jwt = false   # called from the browser with the anon key; prompts are fixed server-side

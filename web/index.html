@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rug Visualizer — Carpets Bazaar</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,system-ui,sans-serif;background:#15120f;color:#e8e0d8;height:100vh;overflow:hidden}
+#app{display:flex;height:100vh}
+#stage{flex:1;display:flex;align-items:center;justify-content:center;position:relative;background:#0e0c0a;overflow:hidden}
+#cv{display:block;box-shadow:0 0 40px rgba(0,0,0,.5);touch-action:none}
+#topbar{position:absolute;top:12px;left:12px;display:flex;gap:10px;align-items:center;z-index:10}
+#topbar .name{background:rgba(0,0,0,.5);padding:7px 14px;border-radius:20px;font-size:13px;backdrop-filter:blur(6px)}
+#topbar button{background:rgba(0,0,0,.5);border:1px solid #3a332c;color:#e8e0d8;padding:7px 14px;border-radius:20px;font-size:13px;cursor:pointer;backdrop-filter:blur(6px)}
+#panel{width:300px;background:#1e1a16;border-left:1px solid #3a332c;padding:20px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
+h1{font-size:14px;font-weight:600;letter-spacing:.5px}
+.hint{font-size:12px;color:#9a9088;line-height:1.5}
+.group{display:flex;flex-direction:column;gap:8px}
+.group label{font-size:12px;color:#c4a67a;font-weight:600}
+.row{display:flex;gap:8px}
+button{padding:9px 12px;border:1px solid #3a332c;border-radius:7px;background:#252018;color:#e8e0d8;font-size:13px;cursor:pointer;transition:.15s;flex:1}
+button:hover{border-color:#c4a67a;background:#2d2820}
+button.primary{background:#8b6f4e;border-color:#8b6f4e;color:#fff}
+button.primary:hover{background:#a08255}
+button.toggle.on{background:#8b6f4e;border-color:#8b6f4e;color:#fff}
+.slider input{width:100%;accent-color:#c4a67a}
+.slider .val{font-size:11px;color:#9a9088}
+.legend{font-size:11px;color:#9a9088;line-height:1.7;border-top:1px solid #3a332c;padding-top:12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+#status{font-size:11px;color:#6a8070;min-height:14px}
+
+/* Entry screen */
+#entry{position:fixed;inset:0;background:#15120f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:32px;z-index:50;overflow-y:auto}
+#entry .logo{font-size:13px;letter-spacing:2.5px;text-transform:uppercase;color:#c4a67a;font-weight:600}
+#entry h2{font-size:clamp(24px,4vw,38px);font-weight:300;text-align:center}
+#entry h2 em{font-style:normal;color:#c4a67a;font-weight:500}
+.drop{width:min(460px,90vw);height:200px;border:2px dashed #3a332c;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;position:relative;transition:.2s}
+.drop:hover,.drop.over{border-color:#c4a67a;background:rgba(139,111,78,.06)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop p{color:#9a9088;font-size:14px}
+.rooms{width:min(720px,92vw)}
+.rooms h3{font-size:12px;color:#9a9088;margin-bottom:10px;text-transform:uppercase;letter-spacing:1px}
+.rooms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.room-card{border-radius:10px;overflow:hidden;cursor:pointer;border:2px solid transparent;background:#252018}
+.room-card:hover{border-color:#c4a67a}
+.room-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#1a1510}
+.room-card .cap{padding:6px 8px;font-size:11px;color:#9a9088;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#entry-status{font-size:13px;color:#6a8070;min-height:18px;text-align:center}
+.spinner{width:40px;height:40px;border:3px solid rgba(196,166,122,.25);border-top-color:#c4a67a;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.warn{font-size:12px;color:#c88;max-width:460px;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- ============ ENTRY ============ -->
+<div id="entry">
+  <div class="logo">Carpets Bazaar</div>
+  <h2>Rug Visualizer — <em>try rugs in a room</em></h2>
+  <div class="drop" id="drop">
+    <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="#8a7e74" stroke-width="1.5"><path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+    <p><strong style="color:#e8e0d8">Upload a room photo</strong> — or drag &amp; drop</p>
+    <p style="font-size:12px">We'll decompose it into layers (one-time, ~30–60s)</p>
+    <input type="file" id="room-input" accept="image/*">
+  </div>
+  <div id="entry-status"></div>
+  <div class="rooms" id="rooms-wrap" style="display:none">
+    <h3>Your rooms</h3>
+    <div class="rooms-grid" id="rooms-grid"></div>
+  </div>
+  <div class="warn" id="config-warn" style="display:none"></div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" style="display:none">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="topbar">
+      <span class="name" id="room-name"></span>
+      <button id="btn-rooms">← Rooms</button>
+    </div>
+  </div>
+  <div id="panel">
+    <h1>Rug Placement — Floor Plane</h1>
+    <p class="hint">Drag the <b style="color:#ff8030">four corners</b> independently to place the rug. Use the <b>rotation</b> slider to spin it, and drag corners into the padding to reach the vanishing points.</p>
+
+    <div class="group">
+      <label>Rotate</label>
+      <div class="slider"><span class="val">Angle: <span id="rot-val">0°</span></span>
+        <input type="range" id="rot" min="-180" max="180" value="0"></div>
+      <div class="row">
+        <button id="rot-left">⟲ 90°</button>
+        <button id="rot-right">90° ⟳</button>
+        <button id="flip">Flip</button>
+      </div>
+      <button id="snap" class="primary">⤢ Snap to room perspective</button>
+    </div>
+
+    <div class="group">
+      <label>View (scroll to zoom · drag empty area to pan)</label>
+      <div class="row"><button id="zoom-out">−</button><button id="zoom-in">+</button><button id="zoom-reset">Reset view</button></div>
+    </div>
+
+    <div class="group">
+      <label>Rug</label>
+      <div class="slider"><span class="val">Opacity: <span id="op-val">100%</span></span>
+        <input type="range" id="rug-op" min="20" max="100" value="100"></div>
+      <button id="reset">Reset position</button>
+    </div>
+
+    <div class="group">
+      <label>Swap rug</label>
+      <p class="hint" style="margin:0">Drag &amp; drop any top-shot rug image onto the room to swap it instantly — same position, same shadows.</p>
+      <button id="pick-rug">Choose rug image…</button>
+      <input type="file" id="rug-file" accept="image/*" style="display:none">
+    </div>
+
+    <div class="group">
+      <label>Overlays</label>
+      <button id="t-furniture" class="toggle on">Furniture on top</button>
+      <button id="t-shadow" class="toggle on">Shadows</button>
+      <button id="t-realism" class="toggle on">Realism blend (WB · grain · edge)</button>
+      <button id="t-guides" class="toggle">Perspective check</button>
+      <button id="t-edit" class="toggle on">Edit placement (corners)</button>
+    </div>
+
+    <div class="group">
+      <label>Generate</label>
+      <button id="save" class="primary">Save &amp; Generate (AI) →</button>
+      <div id="status"></div>
+      <p class="hint" style="margin:0">Bakes natural shadows &amp; lighting onto your placement (~15–30s). After that, swapping rugs is instant.</p>
+    </div>
+
+    <div class="legend">
+      <div><span class="dot" style="background:#ff8030"></span>Corners 1–4 (drag each independently)</div>
+      <div style="margin-top:8px;color:#6a6258">Place the near edge (3 & 4) along the floor, then pull the far edge (1 & 2) back. The rotation slider spins the whole rug.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========================= SUPABASE CONFIG =========================
+// The anon/publishable key is SAFE to embed in the browser (it's public, RLS-guarded).
+// Paste your OPM project's publishable key below (starts with sb_publishable_ or the legacy anon JWT).
+const CONFIG = {
+  SUPABASE_URL: "https://jdofcyavarwnqwmexlsj.supabase.co",
+  SUPABASE_ANON_KEY: "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY",
+  BUCKET: "rug-visualizer",
+};
+let supa = null;
+try { supa = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY); } catch(e){}
+
+// ---- storage helpers ----
+function pub(path){ return supa.storage.from(CONFIG.BUCKET).getPublicUrl(path).data.publicUrl; }
+async function uploadBlob(path, blob, contentType){
+  const { error } = await supa.storage.from(CONFIG.BUCKET).upload(path, blob, {upsert:true, contentType});
+  if(error) throw error;
+}
+function dataUrlToBlob(d){ const [h,b]=d.split(','); const mime=(h.match(/:(.*?);/)||[,'image/png'])[1];
+  const bin=atob(b); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return new Blob([u],{type:mime}); }
+function base64ToBlob(b64, mime){ const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return new Blob([u],{type:mime||'image/png'}); }
+function fileToDataUrl(file){ return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file);}); }
+function blobOf(canvas,type,q){ return new Promise(res=>canvas.toBlob(res,type||'image/png',q)); }
+
+// ========================= CANVAS / STATE =========================
+const PAD = 0.45;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+let bgImg, floorImg, furnImg, rugImg, shadowImg, scene={};
+let baseComposite, grainCanvas=null, rugAvg=null;
+let roomPrefix=null;
+
+function makeGrain(w,h){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+  const id=x.createImageData(w,h),d=id.data;
+  for(let i=0;i<d.length;i+=4){const v=128+(Math.random()-0.5)*70;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
+  x.putImageData(id,0,0);return c;
+}
+function rugAverage(img){
+  try{const c=document.createElement('canvas');c.width=1;c.height=1;const x=c.getContext('2d');
+    x.drawImage(img,0,0,1,1);const d=x.getImageData(0,0,1,1).data;return [d[0],d[1],d[2]];}
+  catch(e){return [180,165,145];}
+}
+function setRug(img){ rugImg=img; rugAvg=rugAverage(img); render(); }
+let imgRect = {x:0,y:0,w:0,h:0};
+
+const DEFAULT_CORNERS = [{x:0.30,y:0.58},{x:0.72,y:0.58},{x:0.90,y:0.93},{x:0.10,y:0.93}];
+const S = {
+  corners: DEFAULT_CORNERS.map(c=>({...c})),
+  flip:false, rugOpacity:1, showFurniture:true, showShadow:true,
+  showHandles:true, showGuides:false, realism:true, dragIdx:-1, rotDeg:0,
+  zoom:1, panX:0, panY:0,
+};
+let yHorizon = 0.3;
+
+function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
+
+// ========================= ROOM LOAD (from Supabase) =========================
+async function loadRoom(){
+  document.getElementById('entry').style.display='none';
+  document.getElementById('app').style.display='flex';
+
+  yHorizon=(scene.floor_plane && scene.floor_plane.y_horizon)||0.3;
+  bgImg   = await loadImg(pub(roomPrefix+'background.png')).catch(()=>null);
+  floorImg= await loadImg(pub(roomPrefix+'floor.png')).catch(()=>null);
+  furnImg = await loadImg(pub(roomPrefix+'furniture.png')).catch(()=>null);
+  shadowImg=await loadImg(pub(roomPrefix+'shadow.png')+'?t='+Date.now()).catch(()=>null);
+  rugImg=null; rugAvg=null;
+
+  if(!floorImg){document.getElementById('status').textContent='Floor layer missing for this room';return;}
+  const iw=floorImg.naturalWidth, ih=floorImg.naturalHeight;
+  cv.width=Math.round(iw*(1+2*PAD)); cv.height=Math.round(ih*(1+2*PAD));
+  imgRect={x:Math.round(iw*PAD),y:Math.round(ih*PAD),w:iw,h:ih};
+  fitToScreen();
+
+  baseComposite=document.createElement('canvas');
+  baseComposite.width=cv.width; baseComposite.height=cv.height;
+  const bc=baseComposite.getContext('2d');
+  if(bgImg) bc.drawImage(bgImg,imgRect.x,imgRect.y,imgRect.w,imgRect.h);
+  bc.drawImage(floorImg,imgRect.x,imgRect.y,imgRect.w,imgRect.h);
+  grainCanvas=makeGrain(imgRect.w,imgRect.h);
+
+  // Restore last saved placement if present
+  try{
+    const r=await fetch(pub(roomPrefix+'corners.json')+'?t='+Date.now());
+    if(r.ok){const cj=await r.json(); const ic=cj.image_corners_normalized;
+      if(ic){ S.corners=[ic.TL,ic.TR,ic.BR,ic.BL]; S.flip=!!cj.flip; S.showHandles=!shadowImg; }
+    }
+  }catch(e){}
+  render();
+}
+
+// ========================= UNCHANGED GEOMETRY / RENDER =========================
+function fitToScreen(){
+  const st=document.getElementById('stage');
+  const s=Math.min((st.clientWidth-40)/cv.width,(st.clientHeight-40)/cv.height,1);
+  cv.style.width=(cv.width*s)+'px'; cv.style.height=(cv.height*s)+'px';
+  applyView();
+}
+function applyView(){ cv.style.transformOrigin='center'; cv.style.transform=`translate(${S.panX}px,${S.panY}px) scale(${S.zoom})`; }
+function zoomAt(clientX,clientY,factor){
+  const rect=cv.getBoundingClientRect();
+  const ox=clientX-(rect.left+rect.width/2), oy=clientY-(rect.top+rect.height/2);
+  const s0=S.zoom; S.zoom=Math.max(1,Math.min(8,S.zoom*factor));
+  const r=S.zoom/s0; S.panX+=ox*(1-r); S.panY+=oy*(1-r);
+  if(S.zoom<=1){S.zoom=1;S.panX=0;S.panY=0;} applyView();
+}
+function lineMeetHoriz(a,b,hY){ if(Math.abs(b.y-a.y)<1e-6)return null; const t=(hY-a.y)/(b.y-a.y);return {x:a.x+t*(b.x-a.x),y:hY}; }
+function projectPoint(A,V,P){ const vx=V.x-A.x,vy=V.y-A.y,l2=vx*vx+vy*vy; if(l2<1e-9)return {x:P.x,y:P.y}; const t=((P.x-A.x)*vx+(P.y-A.y)*vy)/l2; return {x:A.x+t*vx,y:A.y+t*vy}; }
+function snapToRoom(){
+  const c=S.corners.map(imgNToPx); const TL=c[0],TR=c[1],BR=c[2],BL=c[3];
+  const hY=imgRect.y+yHorizon*imgRect.h;
+  const Wvp=lineMeetHoriz(BL,BR,hY);
+  const D=lineMeet(BL,TL,BR,TR);
+  const Dvp=D?{x:D.x,y:hY}:{x:(BL.x+BR.x)/2,y:hY};
+  const TLn=projectPoint(BL,Dvp,TL);
+  let TRn=Wvp?lineMeet(BR,Dvp,TLn,Wvp):null; if(!TRn)TRn=projectPoint(BR,Dvp,TR);
+  S.corners=[pxToImgN(TLn),pxToImgN(TRn),pxToImgN(BR),pxToImgN(BL)]; render();
+}
+function imgNToPx(p){return {x:imgRect.x+p.x*imgRect.w,y:imgRect.y+p.y*imgRect.h};}
+function pxToImgN(px){return {x:(px.x-imgRect.x)/imgRect.w,y:(px.y-imgRect.y)/imgRect.h};}
+function rugCornersPx(){ return S.corners.map(imgNToPx); }
+function applyH(H,u,v){const w=H[6]*u+H[7]*v+1;return {x:(H[0]*u+H[1]*v+H[2])/w,y:(H[3]*u+H[4]*v+H[5])/w};}
+function homographyUnitTo(d){
+  const [p0,p1,p2,p3]=d;
+  const dx1=p1.x-p2.x,dx2=p3.x-p2.x,dx3=p0.x-p1.x+p2.x-p3.x;
+  const dy1=p1.y-p2.y,dy2=p3.y-p2.y,dy3=p0.y-p1.y+p2.y-p3.y;
+  let a,b,c,dd,e,f,g,h;
+  if(Math.abs(dx3)<1e-9&&Math.abs(dy3)<1e-9){a=p1.x-p0.x;b=p3.x-p0.x;c=p0.x;dd=p1.y-p0.y;e=p3.y-p0.y;f=p0.y;g=0;h=0;}
+  else{const den=dx1*dy2-dx2*dy1;g=(dx3*dy2-dx2*dy3)/den;h=(dx1*dy3-dx3*dy1)/den;
+    a=p1.x-p0.x+g*p1.x;b=p3.x-p0.x+h*p3.x;c=p0.x;dd=p1.y-p0.y+g*p1.y;e=p3.y-p0.y+h*p3.y;f=p0.y;}
+  return [a,b,c,dd,e,f,g,h];
+}
+function rotateCorners(deg){
+  const px=S.corners.map(imgNToPx);
+  const H=homographyUnitTo([px[3],px[2],px[1],px[0]]);
+  const r=deg*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r);
+  const unit=[{u:0,v:1},{u:1,v:1},{u:1,v:0},{u:0,v:0}];
+  S.corners=unit.map(c=>{const du=c.u-0.5,dv=c.v-0.5;const ru=0.5+du*cs-dv*sn,rv=0.5+du*sn+dv*cs;return pxToImgN(applyH(H,ru,rv));});
+}
+function blerp(c,u,v){const[tl,tr,br,bl]=c;return{x:(1-u)*(1-v)*tl.x+u*(1-v)*tr.x+u*v*br.x+(1-u)*v*bl.x,y:(1-u)*(1-v)*tl.y+u*(1-v)*tr.y+u*v*br.y+(1-u)*v*bl.y};}
+function warpRug(dc,img,dst,div){div=div||18;let w=img.naturalWidth,h=img.naturalHeight;
+  for(let gy=0;gy<div;gy++)for(let gx=0;gx<div;gx++){
+    const u0=gx/div,u1=(gx+1)/div,v0=gy/div,v1=(gy+1)/div;
+    const sx0=u0*w,sx1=u1*w,sy0=v0*h,sy1=v1*h;
+    const p00=blerp(dst,u0,v0),p10=blerp(dst,u1,v0),p11=blerp(dst,u1,v1),p01=blerp(dst,u0,v1);
+    texTri(dc,img,sx0,sy0,sx1,sy0,sx0,sy1,p00.x,p00.y,p10.x,p10.y,p01.x,p01.y);
+    texTri(dc,img,sx1,sy0,sx1,sy1,sx0,sy1,p10.x,p10.y,p11.x,p11.y,p01.x,p01.y);
+  }}
+function texTri(c,img,sx0,sy0,sx1,sy1,sx2,sy2,dx0,dy0,dx1,dy1,dx2,dy2){
+  const det=(sx0-sx2)*(sy1-sy2)-(sx1-sx2)*(sy0-sy2);if(Math.abs(det)<1e-4)return;
+  const a=((dx0-dx2)*(sy1-sy2)-(dx1-dx2)*(sy0-sy2))/det;
+  const cc=((sx0-sx2)*(dx1-dx2)-(sx1-sx2)*(dx0-dx2))/det;const e=dx0-a*sx0-cc*sy0;
+  const b=((dy0-dy2)*(sy1-sy2)-(dy1-dy2)*(sy0-sy2))/det;
+  const d=((sx0-sx2)*(dy1-dy2)-(sx1-sx2)*(dy0-dy2))/det;const f=dy0-b*sx0-d*sy0;
+  c.save();c.beginPath();c.moveTo(dx0,dy0);c.lineTo(dx1,dy1);c.lineTo(dx2,dy2);c.closePath();c.clip();
+  c.setTransform(a,b,cc,d,e,f);c.drawImage(img,0,0);c.restore();
+}
+function dstCorners(cornersPx){let c=cornersPx.slice();if(S.flip)c=[c[1],c[0],c[3],c[2]];return c;}
+function renderRugLayer(dc,cornersPx){ if(rugImg) warpRug(dc,rugImg,dstCorners(cornersPx),18); }
+
+function render(){
+  if(!baseComposite) return;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#15120f'; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle='rgba(255,255,255,.05)';ctx.lineWidth=1;
+  for(let x=0;x<cv.width;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,cv.height);ctx.stroke();}
+  for(let y=0;y<cv.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cv.width,y);ctx.stroke();}
+  ctx.strokeStyle='rgba(255,255,255,.18)';ctx.strokeRect(imgRect.x-.5,imgRect.y-.5,imgRect.w+1,imgRect.h+1);
+  ctx.drawImage(baseComposite,0,0);
+
+  const corners=rugCornersPx();
+  ctx.save();ctx.beginPath();ctx.rect(imgRect.x,imgRect.y,imgRect.w,imgRect.h);ctx.clip();
+  const quadPath=(c2)=>{ctx.beginPath();ctx.moveTo(c2[0].x,c2[0].y);for(let i=1;i<4;i++)ctx.lineTo(c2[i].x,c2[i].y);ctx.closePath();};
+
+  if(S.realism && !shadowImg){ctx.save();ctx.filter='blur(7px)';ctx.fillStyle='rgba(0,0,0,0.16)';quadPath(corners.map(p=>({x:p.x,y:p.y+4})));ctx.fill();ctx.restore();}
+  if(S.realism && rugAvg){ctx.save();ctx.filter='blur(12px)';ctx.globalAlpha=0.08;ctx.fillStyle=`rgb(${rugAvg[0]},${rugAvg[1]},${rugAvg[2]})`;quadPath(corners);ctx.fill();ctx.restore();}
+
+  ctx.globalAlpha=S.rugOpacity; renderRugLayer(ctx,corners); ctx.globalAlpha=1;
+
+  if(S.realism){
+    if(grainCanvas){ctx.save();quadPath(corners);ctx.clip();ctx.globalCompositeOperation='overlay';ctx.globalAlpha=0.05;ctx.drawImage(grainCanvas,imgRect.x,imgRect.y,imgRect.w,imgRect.h);ctx.restore();}
+    ctx.save();quadPath(corners);ctx.clip();ctx.strokeStyle='rgba(0,0,0,0.26)';ctx.lineWidth=5;ctx.filter='blur(2.5px)';quadPath(corners);ctx.stroke();ctx.filter='none';ctx.restore();
+  }
+  if(shadowImg && S.showShadow){
+    const sc=document.createElement('canvas');sc.width=cv.width;sc.height=cv.height;const sx=sc.getContext('2d');
+    sx.drawImage(shadowImg,imgRect.x,imgRect.y,imgRect.w,imgRect.h);
+    sx.globalCompositeOperation='destination-in';
+    sx.beginPath();sx.moveTo(corners[0].x,corners[0].y);for(let i=1;i<4;i++)sx.lineTo(corners[i].x,corners[i].y);sx.closePath();sx.fill();
+    sx.globalCompositeOperation='destination-over';sx.fillStyle='#fff';sx.fillRect(0,0,cv.width,cv.height);
+    ctx.globalCompositeOperation='multiply';ctx.drawImage(sc,0,0);ctx.globalCompositeOperation='source-over';
+  }
+  if(S.showFurniture&&furnImg) ctx.drawImage(furnImg,imgRect.x,imgRect.y,imgRect.w,imgRect.h);
+  ctx.restore();
+
+  if(S.showGuides) drawPerspectiveCheck(corners);
+  if(S.showHandles){
+    ctx.save();ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(corners[0].x,corners[0].y);for(let i=1;i<4;i++)ctx.lineTo(corners[i].x,corners[i].y);ctx.closePath();ctx.stroke();ctx.restore();
+    corners.forEach((p,i)=>handle(p,i===S.dragIdx?'#ff4020':'#ff8030',9,i+1));
+  }
+}
+function lineMeet(a,b,c,d){const x1=a.x,y1=a.y,x2=b.x,y2=b.y,x3=c.x,y3=c.y,x4=d.x,y4=d.y;
+  const den=(x1-x2)*(y3-y4)-(y1-y2)*(x3-x4);if(Math.abs(den)<1e-6)return null;
+  const t=((x1-x3)*(y3-y4)-(y1-y3)*(x3-x4))/den;return {x:x1+t*(x2-x1),y:y1+t*(y2-y1)};}
+function drawPerspectiveCheck(c){
+  const horizonPx=imgRect.y+yHorizon*imgRect.h;ctx.save();
+  ctx.strokeStyle='rgba(255,210,80,.6)';ctx.lineWidth=1.5;ctx.setLineDash([8,6]);
+  ctx.beginPath();ctx.moveTo(0,horizonPx);ctx.lineTo(cv.width,horizonPx);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='rgba(255,210,80,.9)';ctx.font='11px system-ui';ctx.fillText('horizon',8,horizonPx-6);
+  const vpW=lineMeet(c[0],c[1],c[3],c[2]), vpD=lineMeet(c[0],c[3],c[1],c[2]);
+  const drawRay=(p,q,col)=>{ctx.strokeStyle=col;ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();ctx.setLineDash([]);};
+  const mark=(p,ok)=>{if(!p)return;ctx.fillStyle=ok?'rgba(80,220,120,.95)':'rgba(255,90,70,.95)';ctx.beginPath();ctx.arc(p.x,p.y,6,0,7);ctx.fill();};
+  if(vpW){drawRay(c[0],vpW,'rgba(64,180,240,.5)');drawRay(c[3],vpW,'rgba(64,180,240,.5)');mark(vpW,Math.abs(vpW.y-horizonPx)<imgRect.h*0.12);}
+  if(vpD){drawRay(c[0],vpD,'rgba(120,220,140,.5)');drawRay(c[1],vpD,'rgba(120,220,140,.5)');mark(vpD,Math.abs(vpD.y-horizonPx)<imgRect.h*0.12);}
+  ctx.restore();
+}
+function handle(p,color,r,num){ctx.save();ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.arc(p.x+1,p.y+1,r,0,7);ctx.fill();
+  ctx.fillStyle=color;ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(num,p.x,p.y);ctx.restore();}
+
+function getMouse(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*(cv.width/r.width),y:(e.clientY-r.top)*(cv.height/r.height)};}
+let panning=false,panStart=null;
+cv.addEventListener('pointerdown',e=>{
+  const m=getMouse(e),c=rugCornersPx();let best=-1,bd=22;
+  if(S.showHandles)c.forEach((p,i)=>{const d=Math.hypot(p.x-m.x,p.y-m.y);if(d<bd){bd=d;best=i;}});
+  if(best>=0){S.dragIdx=best;cv.setPointerCapture(e.pointerId);render();}
+  else{panning=true;panStart={x:e.clientX,y:e.clientY,px:S.panX,py:S.panY};cv.setPointerCapture(e.pointerId);}
+});
+cv.addEventListener('pointermove',e=>{
+  if(S.dragIdx>=0){const m=getMouse(e);S.corners[S.dragIdx]=pxToImgN(m);render();return;}
+  if(panning){S.panX=panStart.px+(e.clientX-panStart.x);S.panY=panStart.py+(e.clientY-panStart.y);applyView();}
+});
+cv.addEventListener('pointerup',()=>{S.dragIdx=-1;panning=false;render();});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,e.deltaY<0?1.12:1/1.12);},{passive:false});
+
+let lastRot=0;const rotSlider=document.getElementById('rot');
+rotSlider.oninput=e=>{const val=parseInt(e.target.value);rotateCorners(val-lastRot);lastRot=val;document.getElementById('rot-val').textContent=val+'°';render();};
+document.getElementById('rot-left').onclick=()=>{rotateCorners(-90);render();};
+document.getElementById('rot-right').onclick=()=>{rotateCorners(90);render();};
+document.getElementById('flip').onclick=()=>{S.flip=!S.flip;render();};
+document.getElementById('snap').onclick=()=>snapToRoom();
+const stageEl=document.getElementById('stage');
+document.getElementById('zoom-in').onclick=()=>{const r=stageEl.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,1.25);};
+document.getElementById('zoom-out').onclick=()=>{const r=stageEl.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,1/1.25);};
+document.getElementById('zoom-reset').onclick=()=>{S.zoom=1;S.panX=0;S.panY=0;applyView();};
+document.getElementById('reset').onclick=()=>{S.corners=DEFAULT_CORNERS.map(c=>({...c}));S.flip=false;lastRot=0;rotSlider.value=0;document.getElementById('rot-val').textContent='0°';render();};
+document.getElementById('rug-op').oninput=e=>{S.rugOpacity=e.target.value/100;document.getElementById('op-val').textContent=e.target.value+'%';render();};
+document.getElementById('t-furniture').onclick=e=>{S.showFurniture=!S.showFurniture;e.target.classList.toggle('on',S.showFurniture);render();};
+document.getElementById('t-shadow').onclick=e=>{S.showShadow=!S.showShadow;e.target.classList.toggle('on',S.showShadow);render();};
+document.getElementById('t-realism').onclick=e=>{S.realism=!S.realism;e.target.classList.toggle('on',S.realism);render();};
+document.getElementById('t-guides').onclick=e=>{S.showGuides=!S.showGuides;e.target.classList.toggle('on',S.showGuides);render();};
+document.getElementById('t-edit').onclick=e=>{S.showHandles=!S.showHandles;e.target.classList.toggle('on',S.showHandles);render();};
+
+function swapRugFromFile(file){
+  if(!file||!file.type.startsWith('image/'))return;
+  const url=URL.createObjectURL(file);const im=new Image();im.onload=()=>{setRug(im);URL.revokeObjectURL(url);};im.src=url;
+}
+['dragenter','dragover'].forEach(ev=>document.getElementById('app').addEventListener(ev,e=>{e.preventDefault();}));
+document.getElementById('app').addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)swapRugFromFile(e.dataTransfer.files[0]);});
+document.getElementById('pick-rug').onclick=()=>document.getElementById('rug-file').click();
+document.getElementById('rug-file').onchange=e=>{if(e.target.files.length)swapRugFromFile(e.target.files[0]);};
+
+// ========================= SAVE & GENERATE (edge function + shadow extract) =========================
+document.getElementById('save').onclick=async()=>{
+  if(!rugImg){document.getElementById('status').textContent='Drop a rug onto the room first.';return;}
+  const st=document.getElementById('status');
+  const W=imgRect.w,H=imgRect.h;
+  // rug_placed at image size
+  const rp=document.createElement('canvas');rp.width=W;rp.height=H;const rpx=rp.getContext('2d');
+  renderRugLayer(rpx,S.corners.map(c=>({x:c.x*W,y:c.y*H})));
+  // flat composite = floor + rug + furniture
+  const flat=document.createElement('canvas');flat.width=W;flat.height=H;const fx=flat.getContext('2d');
+  fx.drawImage(floorImg,0,0,W,H);fx.drawImage(rp,0,0);if(furnImg)fx.drawImage(furnImg,0,0,W,H);
+  const flatData=flat.toDataURL('image/jpeg',0.92);
+
+  st.textContent='Generating natural shadows & lighting… (15–30s)';
+  const t0=Date.now();const tick=setInterval(()=>{st.textContent=`Generating… ${((Date.now()-t0)/1000).toFixed(0)}s`;},1000);
+  try{
+    const {data,error}=await supa.functions.invoke('nb3',{body:{task:'relight',image:flatData,lighting:scene.lighting||{}}});
+    clearInterval(tick);
+    if(error||!data||!data.images||!data.images.length){st.textContent='Error: '+((data&&data.error)||error?.message||'no image');return;}
+    const relit=await loadImg('data:image/png;base64,'+data.images[0]);
+
+    // shadow = relit / flat, masked to rug region (excluding furniture)
+    const fc=fx.getImageData(0,0,W,H).data;
+    const rc2=document.createElement('canvas');rc2.width=W;rc2.height=H;const rcx=rc2.getContext('2d');rcx.drawImage(relit,0,0,W,H);
+    const rc=rcx.getImageData(0,0,W,H).data;
+    const ra=rpx.getImageData(0,0,W,H).data;
+    let fua=null;if(furnImg){const fcv=document.createElement('canvas');fcv.width=W;fcv.height=H;const fctx=fcv.getContext('2d');fctx.drawImage(furnImg,0,0,W,H);fua=fctx.getImageData(0,0,W,H).data;}
+    const out=new Uint8ClampedArray(W*H*4);
+    for(let i=0;i<W*H;i++){const p=i*4;
+      const rr=Math.min(1,(rc[p]+1)/(fc[p]+1)),rg=Math.min(1,(rc[p+1]+1)/(fc[p+1]+1)),rb=Math.min(1,(rc[p+2]+1)/(fc[p+2]+1));
+      const dar=1-(rr+rg+rb)/3; let region=ra[p+3]/255; if(fua)region*=(1-fua[p+3]/255);
+      const strength=Math.max(0,Math.min(1,dar*4))*region;
+      out[p]=rr*255;out[p+1]=rg*255;out[p+2]=rb*255;out[p+3]=strength*255;
+    }
+    const shc=document.createElement('canvas');shc.width=W;shc.height=H;shc.getContext('2d').putImageData(new ImageData(out,W,H),0,0);
+
+    // upload shadow + rug_placed + corners + placement row
+    st.textContent='Saving to cloud…';
+    await uploadBlob(roomPrefix+'shadow.png', await blobOf(shc,'image/png'),'image/png');
+    await uploadBlob(roomPrefix+'rug_placed.png', await blobOf(rp,'image/png'),'image/png');
+    const corners={image_corners_normalized:{TL:S.corners[0],TR:S.corners[1],BR:S.corners[2],BL:S.corners[3]},flip:S.flip,image_size:{w:W,h:H}};
+    await uploadBlob(roomPrefix+'corners.json', new Blob([JSON.stringify(corners)],{type:'application/json'}),'application/json');
+    try{ await supa.from('rugviz_placements').insert({room_id:roomPrefix.split('/')[1],corners,shadow_path:roomPrefix+'shadow.png'}); }catch(e){}
+
+    shadowImg=await loadImg(pub(roomPrefix+'shadow.png')+'?t='+Date.now()).catch(()=>null);
+    S.showShadow=true;document.getElementById('t-shadow').classList.add('on');
+    S.showHandles=false;document.getElementById('t-edit').classList.remove('on');
+    render();
+    st.textContent='✓ Done — shadows baked & saved. Drag any rug to swap. (Edit placement to move it.)';
+  }catch(err){clearInterval(tick);st.textContent='Error: '+err.message;}
+};
+
+// ========================= ENTRY: upload → decompose, or pick a room =========================
+const entryStatus=document.getElementById('entry-status');
+async function decomposeAndCreate(file){
+  if(!supa){entryStatus.textContent='Supabase not configured — paste your publishable key in CONFIG.';return;}
+  document.getElementById('drop').style.display='none';
+  entryStatus.innerHTML='<div class="spinner"></div><div style="margin-top:10px">Decomposing room with Nano Banana 3… (~30–60s)</div>';
+  try{
+    const roomDataUrl=await fileToDataUrl(file);
+    const {data,error}=await supa.functions.invoke('nb3',{body:{task:'decompose',image:roomDataUrl}});
+    if(error||!data||!data.images){throw new Error((data&&data.error)||error?.message||'decompose failed');}
+    const imgs=data.images; scene=data.scene||{};
+    const roomId=crypto.randomUUID(); roomPrefix=`rooms/${roomId}/`;
+    entryStatus.innerHTML='<div class="spinner"></div><div style="margin-top:10px">Saving layers to cloud…</div>';
+    await uploadBlob(roomPrefix+'input.jpg', dataUrlToBlob(roomDataUrl),'image/jpeg');
+    const names=['background.png','floor.png','furniture.png','existing_rug.png','depth.png'];
+    for(let i=0;i<imgs.length&&i<names.length;i++){ await uploadBlob(roomPrefix+names[i], base64ToBlob(imgs[i],'image/png'),'image/png'); }
+    await uploadBlob(roomPrefix+'scene.json', new Blob([JSON.stringify(scene)],{type:'application/json'}),'application/json');
+    try{ await supa.from('rugviz_rooms').insert({id:roomId,name:file.name,storage_prefix:roomPrefix,scene}); }catch(e){}
+    document.getElementById('room-name').textContent=file.name||'Room';
+    await loadRoom();
+  }catch(err){
+    entryStatus.textContent='Error: '+err.message;
+    document.getElementById('drop').style.display='';
+  }
+}
+const drop=document.getElementById('drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files.length)decomposeAndCreate(e.dataTransfer.files[0]);});
+document.getElementById('room-input').onchange=e=>{if(e.target.files.length)decomposeAndCreate(e.target.files[0]);};
+document.getElementById('btn-rooms').onclick=()=>{document.getElementById('app').style.display='none';document.getElementById('entry').style.display='flex';document.getElementById('drop').style.display='';entryStatus.textContent='';refreshRooms();};
+
+async function refreshRooms(){
+  if(!supa) return;
+  try{
+    const {data}=await supa.from('rugviz_rooms').select('*').order('created_at',{ascending:false});
+    const grid=document.getElementById('rooms-grid'); const wrap=document.getElementById('rooms-wrap');
+    if(!data||!data.length){wrap.style.display='none';return;}
+    wrap.style.display='';grid.innerHTML='';
+    data.forEach(room=>{
+      const card=document.createElement('div');card.className='room-card';
+      card.innerHTML=`<img src="${pub(room.storage_prefix+'input.jpg')}" onerror="this.style.opacity=.2"><div class="cap">${room.name||'Room'}</div>`;
+      card.onclick=async()=>{roomPrefix=room.storage_prefix;scene=room.scene||{};document.getElementById('room-name').textContent=room.name||'Room';await loadRoom();};
+      grid.appendChild(card);
+    });
+  }catch(e){}
+}
+
+// init
+(function(){
+  if(!supa || CONFIG.SUPABASE_ANON_KEY.startsWith('PASTE_')){
+    document.getElementById('config-warn').style.display='';
+    document.getElementById('config-warn').textContent='⚠ Set your Supabase publishable key in CONFIG (top of the script) before use.';
+  }
+  refreshRooms();
+})();
+window.addEventListener('resize',()=>{ if(document.getElementById('app').style.display!=='none') fitToScreen(); });
+</script>
+</body>
+</html>
